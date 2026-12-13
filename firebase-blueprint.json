@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account, role assignment, and personalized dashboard layout (PII isolated).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "unit_manager", "finance", "employee"] },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "isActive": { "type": "boolean" },
+        "telegramChatId": { "type": "string", "maxLength": 64 },
+        "dashboardWidgets": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "orgId", "isActive"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "tbl_Employees: Organizational employee directory with unique personnel code.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "personnelCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "jobTitle": { "type": "string", "maxLength": 120 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin", "unit_manager", "finance", "employee"] },
+        "delegationRank": { "type": "number" },
+        "username": { "type": "string", "maxLength": 64 },
+        "hasAccount": { "type": "boolean" },
+        "permissions": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["personnelCode", "fullName", "jobTitle", "internalUnitId", "role", "isActive", "orgId"]
+    },
+    "Contract": {
+      "title": "Contract",
+      "description": "tbl_Contracts: Organizational contracts linked to institutions.",
+      "type": "object",
+      "properties": {
+        "contractCode": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 200 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "totalAmountRial": { "type": "number" },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["contractCode", "title", "institutionId", "startDate", "endDate", "totalAmountRial", "orgId"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "tbl_Projects: Contractual or internal company projects.",
+      "type": "object",
+      "properties": {
+        "projectCode": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 200 },
+        "projectType": { "type": "string", "enum": ["contractual", "internal"] },
+        "contractId": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "managerEmployeeId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["projectCode", "title", "projectType", "institutionId", "orgId"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "tbl_Activities: Tasks and nested subtasks with 13 FKs, auto Shamsi date, duration, pending days, delegations, attachments, and progress reports.",
+      "type": "object",
+      "properties": {
+        "activityCode": { "type": "string", "maxLength": 40 },
+        "parentActivityId": { "type": "string", "maxLength": 128 },
+        "gregorianDate": { "type": "string", "maxLength": 20 },
+        "shamsiDate": { "type": "string", "maxLength": 20 },
+        "actionDueDate": { "type": "string", "maxLength": 20 },
+        "resultDueDate": { "type": "string", "maxLength": 20 },
+        "completedDate": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "durationFormatted": { "type": "string", "maxLength": 20 },
+        "durationHours": { "type": "number" },
+        "pendingDays": { "type": "number" },
+        "workDescription": { "type": "string", "maxLength": 1000 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "sourceRecordUuid": { "type": "string", "maxLength": 128 },
+        "importBatchId": { "type": "string", "maxLength": 128 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "delegatorEmployeeId": { "type": "string", "maxLength": 128 },
+        "delegationLevel": { "type": "number" },
+        "contractId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "priorityId": { "type": "string", "maxLength": 128 },
+        "mainGroupId": { "type": "string", "maxLength": 128 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "programTitleId": { "type": "string", "maxLength": 128 },
+        "activityTypeId": { "type": "string", "maxLength": 128 },
+        "platformId": { "type": "string", "maxLength": 128 },
+        "stakeholderId": { "type": "string", "maxLength": 128 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "commMethodId": { "type": "string", "maxLength": 128 },
+        "executionStatusId": { "type": "string", "maxLength": 128 },
+        "progressPercent": { "type": "number" },
+        "attachments": { "type": "array" },
+        "delegationHistory": { "type": "array" },
+        "progressReports": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["activityCode", "gregorianDate", "shamsiDate", "workDescription", "sourceRecordUuid", "employeeId", "projectId", "executionStatusId", "internalUnitId", "orgId"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "tbl_Invoices: Financial invoices with prepayment, remaining balance, and payment status.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "invoiceDescription": { "type": "string", "maxLength": 500 },
+        "issueDate": { "type": "string", "maxLength": 20 },
+        "actionDate": { "type": "string", "maxLength": 20 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "amountRial": { "type": "number" },
+        "letterNumber": { "type": "string", "maxLength": 80 },
+        "followUpNotes": { "type": "string", "maxLength": 1000 },
+        "institutionId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "contractId": { "type": "string", "maxLength": 128 },
+        "totalPrepayment": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "partial", "paid", "overdue"] },
+        "reminderDate": { "type": "string", "maxLength": 20 },
+        "followUpStage": { "type": "string", "enum": ["issued", "letter_sent", "under_review", "approved_for_payment", "partial_paid", "settled", "disputed"] },
+        "followUps": { "type": "array" },
+        "changeLogs": { "type": "array" },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["invoiceNumber", "invoiceDescription", "issueDate", "amountRial", "institutionId", "projectId", "paymentStatus", "orgId"]
+    },
+    "InvoicePayment": {
+      "title": "InvoicePayment",
+      "description": "tbl_InvoicePayments: Individual staged payment installments for invoices.",
+      "type": "object",
+      "properties": {
+        "invoiceId": { "type": "string", "maxLength": 128 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "paymentAmountRial": { "type": "number" },
+        "paymentType": { "type": "string", "maxLength": 60 },
+        "referenceNumber": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["invoiceId", "paymentDate", "paymentAmountRial", "paymentType", "orgId"]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "tbl_ImportBatches: Log of admin Excel batch imports with new and duplicate counts.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "maxLength": 200 },
+        "uploaderPersonnelCode": { "type": "string", "maxLength": 40 },
+        "uploaderName": { "type": "string", "maxLength": 120 },
+        "importedAt": { "type": "string", "maxLength": 40 },
+        "newRecordsCount": { "type": "number" },
+        "duplicateRecordsCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["fileName", "uploaderPersonnelCode", "importedAt", "newRecordsCount", "duplicateRecordsCount", "orgId"]
+    },
+    "LookupItem": {
+      "title": "LookupItem",
+      "description": "11 editable lookup tables (lkp_Institutions, lkp_Priorities, lkp_MainGroups, lkp_Categories, lkp_ProgramTitles, lkp_ActivityTypes, lkp_Platforms, lkp_Stakeholders, lkp_InternalUnits, lkp_CommMethods, lkp_ExecutionStatuses).",
+      "type": "object",
+      "properties": {
+        "tableKey": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 150 },
+        "code": { "type": "string", "maxLength": 40 },
+        "sortOrder": { "type": "number" },
+        "mainGroupId": { "type": "string", "maxLength": 128 },
+        "isClosed": { "type": "boolean" },
+        "color": { "type": "string", "maxLength": 30 },
+        "isActive": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["tableKey", "title", "isActive", "orgId"]
+    },
+    "DailyReport": {
+      "title": "DailyReport",
+      "description": "tbl_DailyReports: Employee daily activity logs linked to tasks/projects.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "gregorianDate": { "type": "string", "maxLength": 20 },
+        "shamsiDate": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "durationHours": { "type": "number" },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 1500 },
+        "challenges": { "type": "string", "maxLength": 800 },
+        "nextDayPlan": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["submitted", "reviewed", "approved"] },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["employeeId", "authorUid", "gregorianDate", "shamsiDate", "summary", "status", "orgId"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "tbl_Documents: Document repository with multi-stage approval workflow.",
+      "type": "object",
+      "properties": {
+        "docCode": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "version": { "type": "string", "maxLength": 20 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileSizeKb": { "type": "number" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "uploadedByEmployeeId": { "type": "string", "maxLength": 128 },
+        "uploadedByUid": { "type": "string", "maxLength": 128 },
+        "uploadedDate": { "type": "string", "maxLength": 20 },
+        "currentStage": { "type": "number" },
+        "overallStatus": { "type": "string", "enum": ["draft", "in_review", "approved", "rejected"] },
+        "approvalSteps": { "type": "array" },
+        "description": { "type": "string", "maxLength": 1000 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["docCode", "title", "category", "version", "fileName", "uploadedByUid", "overallStatus", "orgId"]
+    },
+    "MeetingRecord": {
+      "title": "MeetingRecord",
+      "description": "tbl_Meetings: Meetings scheduling, minutes, and action items convertible to tasks.",
+      "type": "object",
+      "properties": {
+        "meetingCode": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "gregorianDate": { "type": "string", "maxLength": 20 },
+        "shamsiDate": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "location": { "type": "string", "maxLength": 150 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "organizerEmployeeId": { "type": "string", "maxLength": 128 },
+        "attendeeIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] },
+        "minutesSummary": { "type": "string", "maxLength": 2000 },
+        "actionItems": { "type": "array" },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["meetingCode", "title", "gregorianDate", "shamsiDate", "status", "orgId"]
+    },
+    "EventRecord": {
+      "title": "EventRecord",
+      "description": "tbl_Events: Conferences and events with personnel, resources, financial plan, and checklists.",
+      "type": "object",
+      "properties": {
+        "eventCode": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "maxLength": 200 },
+        "eventDate": { "type": "string", "maxLength": 20 },
+        "shamsiDate": { "type": "string", "maxLength": 20 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "internalUnitId": { "type": "string", "maxLength": 128 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["planning", "active", "completed"] },
+        "budgetRial": { "type": "number" },
+        "spentRial": { "type": "number" },
+        "staffAssignments": { "type": "array" },
+        "resources": { "type": "array" },
+        "checklists": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["eventCode", "title", "eventDate", "shamsiDate", "status", "budgetRial", "orgId"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "tbl_Notifications: In-app notifications and automated payment/task/checklist reminders.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["task", "payment", "document", "meeting", "event", "telegram"] },
+        "isRead": { "type": "boolean" },
+        "createdAtShamsi": { "type": "string", "maxLength": 30 },
+        "targetTab": { "type": "string", "maxLength": 40 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["recipientUid", "title", "message", "category", "isRead", "orgId"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "tbl_SystemSettings: Seed guard sentinel, reminder rules, and non-secret Telegram chat config.",
+      "type": "object",
+      "properties": {
+        "settingKey": { "type": "string", "maxLength": 60 },
+        "seeded": { "type": "boolean" },
+        "telegramEnabled": { "type": "boolean" },
+        "telegramChatId": { "type": "string", "maxLength": 64 },
+        "telegramNotifyTasks": { "type": "boolean" },
+        "telegramNotifyPayments": { "type": "boolean" },
+        "telegramNotifyChecklists": { "type": "boolean" },
+        "lastTestResult": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "orgId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["settingKey", "orgId"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, RBAC role, email PII, and dashboard widget preferences."
+    },
+    "/tbl_Employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Organizational employee records (no email/phone PII)."
+    },
+    "/tbl_Contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/Contract" },
+      "description": "Contracts linked to institutions."
+    },
+    "/tbl_Projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Contractual and internal projects."
+    },
+    "/tbl_Activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Operational tasks and subtasks with 13 FKs and automatic calculations."
+    },
+    "/tbl_Invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Financial invoices with computed prepayment and remaining balance."
+    },
+    "/tbl_InvoicePayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/InvoicePayment" },
+      "description": "Invoice payment installments."
+    },
+    "/tbl_ImportBatches/{batchId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "Admin Excel import batch history."
+    },
+    "/lkp_Items/{itemId}": {
+      "schema": { "$ref": "#/entities/LookupItem" },
+      "description": "All 11 editable lookup tables distinguished by tableKey."
+    },
+    "/tbl_DailyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/DailyReport" },
+      "description": "Employee daily work activity logs."
+    },
+    "/tbl_Documents/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentRecord" },
+      "description": "Document management with multi-stage approvals."
+    },
+    "/tbl_Meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/MeetingRecord" },
+      "description": "Meetings, minutes, and action items."
+    },
+    "/tbl_Events/{eventId}": {
+      "schema": { "$ref": "#/entities/EventRecord" },
+      "description": "Events and conferences with resources, budget, and checklists."
+    },
+    "/tbl_Notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User-scoped notifications and reminders."
+    },
+    "/tbl_SystemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "Workspace settings, seed sentinel, and non-secret Telegram configuration."
+    }
+  }
+}

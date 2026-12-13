@@ -1,0 +1,617 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'kheiri.saeed@gmail.com';
+    }
+
+    function hasProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (hasProfile() && userRole() == 'admin');
+    }
+
+    function isOrgMember() {
+      return isAdmin() || (
+        hasProfile() &&
+        get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.isActive == true &&
+        get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.orgId == 'sepehr-main'
+      );
+    }
+
+    function isManagerOrAdmin() {
+      return isAdmin() || (isOrgMember() && userRole() == 'unit_manager');
+    }
+
+    function isFinanceOrAdmin() {
+      return isAdmin() || (isOrgMember() && (userRole() == 'finance' || userRole() == 'unit_manager'));
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidRole(r) {
+      return r in ['admin', 'unit_manager', 'finance', 'employee'];
+    }
+
+    function isOrgDoc(data) {
+      return data.orgId is string && data.orgId == 'sepehr-main';
+    }
+
+    // Entity Validators
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'employeeId', 'internalUnitId', 'orgId', 'isActive', 'telegramChatId', 'dashboardWidgets', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'employeeId', 'internalUnitId', 'orgId', 'isActive', 'telegramChatId', 'dashboardWidgets', 'createdAt', 'updatedAt']) &&
+        isStr(data.uid, 128) &&
+        isStr(data.email, 200) &&
+        isStr(data.displayName, 120) &&
+        isValidRole(data.role) &&
+        isStr(data.employeeId, 128) &&
+        isStr(data.internalUnitId, 128) &&
+        isOrgDoc(data) &&
+        data.isActive is bool &&
+        isStr(data.telegramChatId, 64) &&
+        data.dashboardWidgets is list && data.dashboardWidgets.size() <= 20 &&
+        (data.dashboardWidgets.size() == 0 || data.dashboardWidgets[0] is string) &&
+        isStr(data.createdAt, 40) &&
+        isStr(data.updatedAt, 40);
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['personnelCode', 'fullName', 'jobTitle', 'internalUnitId', 'role', 'delegationRank', 'username', 'hasAccount', 'permissions', 'isActive', 'linkedUid', 'orgId']) &&
+        data.keys().hasOnly(['personnelCode', 'fullName', 'jobTitle', 'internalUnitId', 'role', 'delegationRank', 'username', 'hasAccount', 'permissions', 'isActive', 'linkedUid', 'orgId']) &&
+        isStr(data.personnelCode, 40) &&
+        isStr(data.fullName, 120) &&
+        isStr(data.jobTitle, 120) &&
+        isStr(data.internalUnitId, 128) &&
+        isValidRole(data.role) &&
+        data.delegationRank is number && data.delegationRank >= 1 && data.delegationRank <= 10 &&
+        isStr(data.username, 64) &&
+        data.hasAccount is bool &&
+        data.permissions is list && data.permissions.size() <= 40 &&
+        (data.permissions.size() == 0 || data.permissions[0] is string) &&
+        data.isActive is bool &&
+        isStr(data.linkedUid, 128) &&
+        isOrgDoc(data);
+    }
+
+    function isValidContract(data) {
+      return data.keys().hasAll(['contractCode', 'title', 'institutionId', 'startDate', 'endDate', 'totalAmountRial', 'orgId']) &&
+        data.keys().hasOnly(['contractCode', 'title', 'institutionId', 'startDate', 'endDate', 'totalAmountRial', 'orgId']) &&
+        isStr(data.contractCode, 60) &&
+        isStr(data.title, 200) &&
+        isStr(data.institutionId, 128) &&
+        isStr(data.startDate, 20) &&
+        isStr(data.endDate, 20) &&
+        data.totalAmountRial is number && data.totalAmountRial >= 0 &&
+        isOrgDoc(data);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['projectCode', 'title', 'projectType', 'contractId', 'institutionId', 'managerEmployeeId', 'orgId']) &&
+        data.keys().hasOnly(['projectCode', 'title', 'projectType', 'contractId', 'institutionId', 'managerEmployeeId', 'orgId']) &&
+        isStr(data.projectCode, 60) &&
+        isStr(data.title, 200) &&
+        data.projectType in ['contractual', 'internal'] &&
+        isStr(data.contractId, 128) &&
+        isStr(data.institutionId, 128) &&
+        isStr(data.managerEmployeeId, 128) &&
+        isOrgDoc(data);
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll([
+          'activityCode', 'parentActivityId', 'gregorianDate', 'shamsiDate',
+          'actionDueDate', 'resultDueDate', 'completedDate', 'startTime', 'endTime',
+          'durationFormatted', 'durationHours', 'pendingDays', 'workDescription', 'notes',
+          'sourceRecordUuid', 'importBatchId', 'employeeId', 'delegatorEmployeeId',
+          'delegationLevel', 'contractId', 'projectId', 'institutionId', 'priorityId',
+          'mainGroupId', 'categoryId', 'programTitleId', 'activityTypeId', 'platformId',
+          'stakeholderId', 'internalUnitId', 'commMethodId', 'executionStatusId',
+          'progressPercent', 'attachments', 'delegationHistory', 'progressReports',
+          'createdByUid', 'orgId'
+        ]) &&
+        data.keys().hasOnly([
+          'activityCode', 'parentActivityId', 'gregorianDate', 'shamsiDate',
+          'actionDueDate', 'resultDueDate', 'completedDate', 'startTime', 'endTime',
+          'durationFormatted', 'durationHours', 'pendingDays', 'workDescription', 'notes',
+          'sourceRecordUuid', 'importBatchId', 'employeeId', 'delegatorEmployeeId',
+          'delegationLevel', 'contractId', 'projectId', 'institutionId', 'priorityId',
+          'mainGroupId', 'categoryId', 'programTitleId', 'activityTypeId', 'platformId',
+          'stakeholderId', 'internalUnitId', 'commMethodId', 'executionStatusId',
+          'progressPercent', 'attachments', 'delegationHistory', 'progressReports',
+          'createdByUid', 'orgId'
+        ]) &&
+        isStr(data.activityCode, 40) &&
+        isStr(data.parentActivityId, 128) &&
+        isStr(data.gregorianDate, 20) &&
+        isStr(data.shamsiDate, 20) &&
+        isStr(data.actionDueDate, 20) &&
+        isStr(data.resultDueDate, 20) &&
+        isStr(data.completedDate, 20) &&
+        isStr(data.startTime, 10) &&
+        isStr(data.endTime, 10) &&
+        isStr(data.durationFormatted, 20) &&
+        data.durationHours is number && data.durationHours >= 0 &&
+        data.pendingDays is number && data.pendingDays >= 0 &&
+        isStr(data.workDescription, 1000) &&
+        isStr(data.notes, 2000) &&
+        isStr(data.sourceRecordUuid, 128) &&
+        isStr(data.importBatchId, 128) &&
+        isStr(data.employeeId, 128) &&
+        isStr(data.delegatorEmployeeId, 128) &&
+        data.delegationLevel is number && data.delegationLevel >= 1 && data.delegationLevel <= 10 &&
+        isStr(data.contractId, 128) &&
+        isStr(data.projectId, 128) &&
+        isStr(data.institutionId, 128) &&
+        isStr(data.priorityId, 128) &&
+        isStr(data.mainGroupId, 128) &&
+        isStr(data.categoryId, 128) &&
+        isStr(data.programTitleId, 128) &&
+        isStr(data.activityTypeId, 128) &&
+        isStr(data.platformId, 128) &&
+        isStr(data.stakeholderId, 128) &&
+        isStr(data.internalUnitId, 128) &&
+        isStr(data.commMethodId, 128) &&
+        isStr(data.executionStatusId, 128) &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.attachments is list && data.attachments.size() <= 30 &&
+        (data.attachments.size() == 0 || data.attachments[0] is map) &&
+        data.delegationHistory is list && data.delegationHistory.size() <= 30 &&
+        (data.delegationHistory.size() == 0 || data.delegationHistory[0] is map) &&
+        data.progressReports is list && data.progressReports.size() <= 40 &&
+        (data.progressReports.size() == 0 || data.progressReports[0] is map) &&
+        isStr(data.createdByUid, 128) &&
+        isOrgDoc(data);
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'invoiceNumber', 'invoiceDescription', 'issueDate', 'actionDate', 'paymentDate',
+          'amountRial', 'letterNumber', 'followUpNotes', 'institutionId', 'projectId',
+          'contractId', 'totalPrepayment', 'remainingBalance', 'paymentStatus', 'reminderDate',
+          'followUpStage', 'followUps', 'changeLogs', 'orgId'
+        ]) &&
+        data.keys().hasOnly([
+          'invoiceNumber', 'invoiceDescription', 'issueDate', 'actionDate', 'paymentDate',
+          'amountRial', 'letterNumber', 'followUpNotes', 'institutionId', 'projectId',
+          'contractId', 'totalPrepayment', 'remainingBalance', 'paymentStatus', 'reminderDate',
+          'followUpStage', 'followUps', 'changeLogs', 'orgId'
+        ]) &&
+        isStr(data.invoiceNumber, 60) &&
+        isStr(data.invoiceDescription, 500) &&
+        isStr(data.issueDate, 20) &&
+        isStr(data.actionDate, 20) &&
+        isStr(data.paymentDate, 20) &&
+        data.amountRial is number && data.amountRial >= 0 &&
+        isStr(data.letterNumber, 80) &&
+        isStr(data.followUpNotes, 1000) &&
+        isStr(data.institutionId, 128) &&
+        isStr(data.projectId, 128) &&
+        isStr(data.contractId, 128) &&
+        data.totalPrepayment is number && data.totalPrepayment >= 0 &&
+        data.remainingBalance is number &&
+        data.paymentStatus in ['unpaid', 'partial', 'paid', 'overdue'] &&
+        isStr(data.reminderDate, 20) &&
+        data.followUpStage in ['issued', 'letter_sent', 'under_review', 'approved_for_payment', 'partial_paid', 'settled', 'disputed'] &&
+        data.followUps is list && data.followUps.size() <= 80 &&
+        (data.followUps.size() == 0 || data.followUps[0] is map) &&
+        data.changeLogs is list && data.changeLogs.size() <= 120 &&
+        (data.changeLogs.size() == 0 || data.changeLogs[0] is map) &&
+        isOrgDoc(data);
+    }
+
+    function isValidUserCredential(data) {
+      return data.keys().hasAll(['username', 'salt', 'hash', 'employeeId', 'fullName', 'role', 'internalUnitId', 'delegationRank', 'permissions', 'isActive', 'updatedAt', 'orgId']) &&
+        data.keys().hasOnly(['username', 'salt', 'hash', 'employeeId', 'fullName', 'role', 'internalUnitId', 'delegationRank', 'permissions', 'isActive', 'updatedAt', 'orgId']) &&
+        isStr(data.username, 64) &&
+        isStr(data.salt, 128) &&
+        isStr(data.hash, 256) &&
+        isStr(data.employeeId, 128) &&
+        isStr(data.fullName, 120) &&
+        isValidRole(data.role) &&
+        isStr(data.internalUnitId, 128) &&
+        data.delegationRank is number && data.delegationRank >= 1 && data.delegationRank <= 10 &&
+        data.permissions is list && data.permissions.size() <= 40 &&
+        (data.permissions.size() == 0 || data.permissions[0] is string) &&
+        data.isActive is bool &&
+        isStr(data.updatedAt, 40) &&
+        isOrgDoc(data);
+    }
+
+    function isValidInvoicePayment(data) {
+      return data.keys().hasAll(['invoiceId', 'paymentDate', 'paymentAmountRial', 'paymentType', 'referenceNumber', 'notes', 'orgId']) &&
+        data.keys().hasOnly(['invoiceId', 'paymentDate', 'paymentAmountRial', 'paymentType', 'referenceNumber', 'notes', 'orgId']) &&
+        isStr(data.invoiceId, 128) &&
+        isStr(data.paymentDate, 20) &&
+        data.paymentAmountRial is number && data.paymentAmountRial > 0 &&
+        isStr(data.paymentType, 60) &&
+        isStr(data.referenceNumber, 80) &&
+        isStr(data.notes, 500) &&
+        isOrgDoc(data);
+    }
+
+    function isValidImportBatch(data) {
+      return data.keys().hasAll(['fileName', 'uploaderPersonnelCode', 'uploaderName', 'importedAt', 'newRecordsCount', 'duplicateRecordsCount', 'notes', 'orgId']) &&
+        data.keys().hasOnly(['fileName', 'uploaderPersonnelCode', 'uploaderName', 'importedAt', 'newRecordsCount', 'duplicateRecordsCount', 'notes', 'orgId']) &&
+        isStr(data.fileName, 200) &&
+        isStr(data.uploaderPersonnelCode, 40) &&
+        isStr(data.uploaderName, 120) &&
+        isStr(data.importedAt, 40) &&
+        data.newRecordsCount is number && data.newRecordsCount >= 0 &&
+        data.duplicateRecordsCount is number && data.duplicateRecordsCount >= 0 &&
+        isStr(data.notes, 500) &&
+        isOrgDoc(data);
+    }
+
+    function isValidLookupItem(data) {
+      return data.keys().hasAll(['tableKey', 'title', 'code', 'sortOrder', 'mainGroupId', 'isClosed', 'color', 'isActive', 'orgId']) &&
+        data.keys().hasOnly(['tableKey', 'title', 'code', 'sortOrder', 'mainGroupId', 'isClosed', 'color', 'isActive', 'orgId']) &&
+        data.tableKey in [
+          'lkp_Institutions', 'lkp_Priorities', 'lkp_MainGroups', 'lkp_Categories',
+          'lkp_ProgramTitles', 'lkp_ActivityTypes', 'lkp_Platforms', 'lkp_Stakeholders',
+          'lkp_InternalUnits', 'lkp_CommMethods', 'lkp_ExecutionStatuses'
+        ] &&
+        isStr(data.title, 150) &&
+        isStr(data.code, 40) &&
+        data.sortOrder is number &&
+        isStr(data.mainGroupId, 128) &&
+        data.isClosed is bool &&
+        isStr(data.color, 30) &&
+        data.isActive is bool &&
+        isOrgDoc(data);
+    }
+
+    function isValidDailyReport(data) {
+      return data.keys().hasAll(['employeeId', 'authorUid', 'internalUnitId', 'gregorianDate', 'shamsiDate', 'startTime', 'endTime', 'durationHours', 'activityId', 'projectId', 'summary', 'challenges', 'nextDayPlan', 'status', 'orgId']) &&
+        data.keys().hasOnly(['employeeId', 'authorUid', 'internalUnitId', 'gregorianDate', 'shamsiDate', 'startTime', 'endTime', 'durationHours', 'activityId', 'projectId', 'summary', 'challenges', 'nextDayPlan', 'status', 'orgId']) &&
+        isStr(data.employeeId, 128) &&
+        isStr(data.authorUid, 128) &&
+        isStr(data.internalUnitId, 128) &&
+        isStr(data.gregorianDate, 20) &&
+        isStr(data.shamsiDate, 20) &&
+        isStr(data.startTime, 10) &&
+        isStr(data.endTime, 10) &&
+        data.durationHours is number && data.durationHours >= 0 &&
+        isStr(data.activityId, 128) &&
+        isStr(data.projectId, 128) &&
+        isStr(data.summary, 1500) &&
+        isStr(data.challenges, 800) &&
+        isStr(data.nextDayPlan, 800) &&
+        data.status in ['submitted', 'reviewed', 'approved'] &&
+        isOrgDoc(data);
+    }
+
+    function isValidDocumentRecord(data) {
+      return data.keys().hasAll(['docCode', 'title', 'category', 'version', 'fileName', 'fileSizeKb', 'projectId', 'internalUnitId', 'uploadedByEmployeeId', 'uploadedByUid', 'uploadedDate', 'currentStage', 'overallStatus', 'approvalSteps', 'description', 'orgId']) &&
+        data.keys().hasOnly(['docCode', 'title', 'category', 'version', 'fileName', 'fileSizeKb', 'projectId', 'internalUnitId', 'uploadedByEmployeeId', 'uploadedByUid', 'uploadedDate', 'currentStage', 'overallStatus', 'approvalSteps', 'description', 'orgId']) &&
+        isStr(data.docCode, 40) &&
+        isStr(data.title, 200) &&
+        isStr(data.category, 80) &&
+        isStr(data.version, 20) &&
+        isStr(data.fileName, 200) &&
+        data.fileSizeKb is number && data.fileSizeKb >= 0 &&
+        isStr(data.projectId, 128) &&
+        isStr(data.internalUnitId, 128) &&
+        isStr(data.uploadedByEmployeeId, 128) &&
+        isStr(data.uploadedByUid, 128) &&
+        isStr(data.uploadedDate, 20) &&
+        data.currentStage is number && data.currentStage >= 1 && data.currentStage <= 5 &&
+        data.overallStatus in ['draft', 'in_review', 'approved', 'rejected'] &&
+        data.approvalSteps is list && data.approvalSteps.size() <= 10 &&
+        (data.approvalSteps.size() == 0 || data.approvalSteps[0] is map) &&
+        isStr(data.description, 1000) &&
+        isOrgDoc(data);
+    }
+
+    function isValidMeetingRecord(data) {
+      return data.keys().hasAll(['meetingCode', 'title', 'gregorianDate', 'shamsiDate', 'startTime', 'endTime', 'location', 'projectId', 'internalUnitId', 'organizerEmployeeId', 'attendeeIds', 'status', 'minutesSummary', 'actionItems', 'orgId']) &&
+        data.keys().hasOnly(['meetingCode', 'title', 'gregorianDate', 'shamsiDate', 'startTime', 'endTime', 'location', 'projectId', 'internalUnitId', 'organizerEmployeeId', 'attendeeIds', 'status', 'minutesSummary', 'actionItems', 'orgId']) &&
+        isStr(data.meetingCode, 40) &&
+        isStr(data.title, 200) &&
+        isStr(data.gregorianDate, 20) &&
+        isStr(data.shamsiDate, 20) &&
+        isStr(data.startTime, 10) &&
+        isStr(data.endTime, 10) &&
+        isStr(data.location, 150) &&
+        isStr(data.projectId, 128) &&
+        isStr(data.internalUnitId, 128) &&
+        isStr(data.organizerEmployeeId, 128) &&
+        data.attendeeIds is list && data.attendeeIds.size() <= 40 &&
+        (data.attendeeIds.size() == 0 || data.attendeeIds[0] is string) &&
+        data.status in ['scheduled', 'completed', 'cancelled'] &&
+        isStr(data.minutesSummary, 2000) &&
+        data.actionItems is list && data.actionItems.size() <= 40 &&
+        (data.actionItems.size() == 0 || data.actionItems[0] is map) &&
+        isOrgDoc(data);
+    }
+
+    function isValidEventRecord(data) {
+      return data.keys().hasAll(['eventCode', 'title', 'eventDate', 'shamsiDate', 'venue', 'internalUnitId', 'projectId', 'status', 'budgetRial', 'spentRial', 'staffAssignments', 'resources', 'checklists', 'notes', 'orgId']) &&
+        data.keys().hasOnly(['eventCode', 'title', 'eventDate', 'shamsiDate', 'venue', 'internalUnitId', 'projectId', 'status', 'budgetRial', 'spentRial', 'staffAssignments', 'resources', 'checklists', 'notes', 'orgId']) &&
+        isStr(data.eventCode, 40) &&
+        isStr(data.title, 200) &&
+        isStr(data.eventDate, 20) &&
+        isStr(data.shamsiDate, 20) &&
+        isStr(data.venue, 200) &&
+        isStr(data.internalUnitId, 128) &&
+        isStr(data.projectId, 128) &&
+        data.status in ['planning', 'active', 'completed'] &&
+        data.budgetRial is number && data.budgetRial >= 0 &&
+        data.spentRial is number && data.spentRial >= 0 &&
+        data.staffAssignments is list && data.staffAssignments.size() <= 40 &&
+        (data.staffAssignments.size() == 0 || data.staffAssignments[0] is map) &&
+        data.resources is list && data.resources.size() <= 50 &&
+        (data.resources.size() == 0 || data.resources[0] is map) &&
+        data.checklists is list && data.checklists.size() <= 60 &&
+        (data.checklists.size() == 0 || data.checklists[0] is map) &&
+        isStr(data.notes, 1500) &&
+        isOrgDoc(data);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'title', 'message', 'category', 'isRead', 'createdAtShamsi', 'targetTab', 'orgId']) &&
+        data.keys().hasOnly(['recipientUid', 'title', 'message', 'category', 'isRead', 'createdAtShamsi', 'targetTab', 'orgId']) &&
+        isStr(data.recipientUid, 128) &&
+        isStr(data.title, 160) &&
+        isStr(data.message, 600) &&
+        data.category in ['task', 'payment', 'document', 'meeting', 'event', 'telegram'] &&
+        data.isRead is bool &&
+        isStr(data.createdAtShamsi, 30) &&
+        isStr(data.targetTab, 40) &&
+        isOrgDoc(data);
+    }
+
+    function isValidSystemSetting(data) {
+      return data.keys().hasAll(['settingKey', 'seeded', 'telegramEnabled', 'telegramChatId', 'telegramNotifyTasks', 'telegramNotifyPayments', 'telegramNotifyChecklists', 'lastTestResult', 'updatedAt', 'orgId']) &&
+        data.keys().hasOnly(['settingKey', 'seeded', 'telegramEnabled', 'telegramChatId', 'telegramNotifyTasks', 'telegramNotifyPayments', 'telegramNotifyChecklists', 'lastTestResult', 'updatedAt', 'orgId']) &&
+        isStr(data.settingKey, 60) &&
+        data.seeded is bool &&
+        data.telegramEnabled is bool &&
+        isStr(data.telegramChatId, 64) &&
+        data.telegramNotifyTasks is bool &&
+        data.telegramNotifyPayments is bool &&
+        data.telegramNotifyChecklists is bool &&
+        isStr(data.lastTestResult, 200) &&
+        isStr(data.updatedAt, 40) &&
+        isOrgDoc(data);
+    }
+
+    // 1. User Profiles (PII Isolated)
+    match /userProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        request.auth.uid == userId && incoming().uid == request.auth.uid &&
+        (isBootstrappedAdmin() || incoming().role == 'employee');
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().isActive == existing().isActive &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'telegramChatId', 'dashboardWidgets', 'updatedAt', 'employeeId', 'internalUnitId']))
+        );
+      allow delete: if isSignedIn() && isValidId(userId) && isAdmin();
+    }
+
+    // 2. Employees Directory (Non-PII)
+    match /tbl_Employees/{employeeId} {
+      allow get: if isSignedIn() && isValidId(employeeId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(employeeId) && isValidEmployee(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(employeeId) && isValidEmployee(incoming()) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(employeeId) && isAdmin();
+    }
+
+    // 3. Contracts
+    match /tbl_Contracts/{contractId} {
+      allow get: if isSignedIn() && isValidId(contractId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(contractId) && isValidContract(incoming()) && isManagerOrAdmin();
+      allow update: if isSignedIn() && isValidId(contractId) && isValidContract(incoming()) && (
+        isAdmin() ||
+        (isManagerOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'institutionId', 'startDate', 'endDate', 'totalAmountRial']))
+      );
+      allow delete: if isSignedIn() && isValidId(contractId) && isAdmin();
+    }
+
+    // 4. Projects
+    match /tbl_Projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(projectId) && isValidProject(incoming()) && isManagerOrAdmin();
+      allow update: if isSignedIn() && isValidId(projectId) && isValidProject(incoming()) && (
+        isAdmin() ||
+        (isManagerOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'projectType', 'contractId', 'institutionId', 'managerEmployeeId']))
+      );
+      allow delete: if isSignedIn() && isValidId(projectId) && isAdmin();
+    }
+
+    // 5. Activities (Tasks & Subtasks)
+    match /tbl_Activities/{activityId} {
+      allow get: if isSignedIn() && isValidId(activityId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(activityId) && isValidActivity(incoming()) &&
+        isOrgMember() && (isAdmin() || incoming().createdByUid == request.auth.uid);
+      allow update: if isSignedIn() && isValidId(activityId) && isValidActivity(incoming()) &&
+        incoming().createdByUid == existing().createdByUid && (
+          isAdmin() ||
+          isManagerOrAdmin() ||
+          (isOrgMember() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'executionStatusId', 'completedDate', 'pendingDays', 'progressPercent',
+            'notes', 'attachments', 'progressReports', 'delegationHistory',
+            'employeeId', 'delegatorEmployeeId', 'delegationLevel', 'endTime',
+            'durationFormatted', 'durationHours'
+          ]))
+        );
+      allow delete: if isSignedIn() && isValidId(activityId) && (isAdmin() || (isOrgMember() && existing().createdByUid == request.auth.uid));
+    }
+
+    // 6. Invoices
+    match /tbl_Invoices/{invoiceId} {
+      allow get: if isSignedIn() && isValidId(invoiceId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(invoiceId) && isValidInvoice(incoming()) && isFinanceOrAdmin();
+      allow update: if isSignedIn() && isValidId(invoiceId) && isValidInvoice(incoming()) && (
+        isAdmin() ||
+        (isFinanceOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+          'invoiceDescription', 'actionDate', 'paymentDate', 'amountRial', 'letterNumber',
+          'followUpNotes', 'totalPrepayment', 'remainingBalance', 'paymentStatus', 'reminderDate',
+          'followUpStage', 'followUps', 'changeLogs'
+        ]))
+      );
+      allow delete: if isSignedIn() && isValidId(invoiceId) && isAdmin();
+    }
+
+    // 7. Invoice Payments
+    match /tbl_InvoicePayments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(paymentId) && isValidInvoicePayment(incoming()) && isFinanceOrAdmin();
+      allow update: if isSignedIn() && isValidId(paymentId) && isValidInvoicePayment(incoming()) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(paymentId) && isAdmin();
+    }
+
+    // 8. Import Batches
+    match /tbl_ImportBatches/{batchId} {
+      allow get: if isSignedIn() && isValidId(batchId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(batchId) && isValidImportBatch(incoming()) && isManagerOrAdmin();
+      allow update: if isSignedIn() && isValidId(batchId) && isValidImportBatch(incoming()) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(batchId) && isAdmin();
+    }
+
+    // 9. Lookup Tables (All 11 lkp_* tables)
+    match /lkp_Items/{itemId} {
+      allow get: if isSignedIn() && isValidId(itemId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(itemId) && isValidLookupItem(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(itemId) && isValidLookupItem(incoming()) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(itemId) && isAdmin();
+    }
+
+    // 10. Daily Reports
+    match /tbl_DailyReports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(reportId) && isValidDailyReport(incoming()) &&
+        isOrgMember() && (isAdmin() || incoming().authorUid == request.auth.uid);
+      allow update: if isSignedIn() && isValidId(reportId) && isValidDailyReport(incoming()) &&
+        incoming().authorUid == existing().authorUid && (
+          isAdmin() ||
+          (isManagerOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+          (request.auth.uid == existing().authorUid && existing().status != 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'challenges', 'nextDayPlan', 'startTime', 'endTime', 'durationHours', 'activityId', 'projectId']))
+        );
+      allow delete: if isSignedIn() && isValidId(reportId) && (isAdmin() || request.auth.uid == existing().authorUid);
+    }
+
+    // 11. Documents & Multi-stage Approvals
+    match /tbl_Documents/{documentId} {
+      allow get: if isSignedIn() && isValidId(documentId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(documentId) && isValidDocumentRecord(incoming()) &&
+        isOrgMember() && (isAdmin() || incoming().uploadedByUid == request.auth.uid);
+      allow update: if isSignedIn() && isValidId(documentId) && isValidDocumentRecord(incoming()) &&
+        incoming().uploadedByUid == existing().uploadedByUid && (
+          isAdmin() ||
+          (isManagerOrAdmin() && existing().overallStatus != 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentStage', 'overallStatus', 'approvalSteps'])) ||
+          (request.auth.uid == existing().uploadedByUid && existing().overallStatus != 'approved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'version', 'fileName', 'fileSizeKb', 'description', 'overallStatus', 'currentStage', 'approvalSteps']))
+        );
+      allow delete: if isSignedIn() && isValidId(documentId) && isAdmin();
+    }
+
+    // 12. Meetings & Minutes
+    match /tbl_Meetings/{meetingId} {
+      allow get: if isSignedIn() && isValidId(meetingId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(meetingId) && isValidMeetingRecord(incoming()) && isOrgMember();
+      allow update: if isSignedIn() && isValidId(meetingId) && isValidMeetingRecord(incoming()) && (
+        isAdmin() ||
+        (isOrgMember() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'minutesSummary', 'actionItems', 'location', 'attendeeIds', 'startTime', 'endTime']))
+      );
+      allow delete: if isSignedIn() && isValidId(meetingId) && isAdmin();
+    }
+
+    // 13. Events & Conferences
+    match /tbl_Events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && isOrgMember() && existing().orgId == 'sepehr-main';
+      allow list: if isSignedIn() && isOrgMember() && resource.data.orgId == 'sepehr-main';
+      allow create: if isSignedIn() && isValidId(eventId) && isValidEventRecord(incoming()) && isManagerOrAdmin();
+      allow update: if isSignedIn() && isValidId(eventId) && isValidEventRecord(incoming()) && (
+        isAdmin() ||
+        (isOrgMember() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'budgetRial', 'spentRial', 'staffAssignments', 'resources', 'checklists', 'notes', 'venue']))
+      );
+      allow delete: if isSignedIn() && isValidId(eventId) && isAdmin();
+    }
+
+    // 14. Notifications & Reminders (Recipient-scoped)
+    match /tbl_Notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (isAdmin() || existing().recipientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) && isOrgMember();
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+        incoming().recipientUid == existing().recipientUid && (
+          isAdmin() ||
+          (existing().recipientUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']))
+        );
+      allow delete: if isSignedIn() && isValidId(notificationId) && (isAdmin() || existing().recipientUid == request.auth.uid);
+    }
+
+    // 15. System Settings (Seed Sentinel & Non-Secret Telegram Config)
+    match /tbl_SystemSettings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && (isAdmin() || (isOrgMember() && settingId != 'telegram'));
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() && isValidId(settingId) && isValidSystemSetting(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(settingId) && isValidSystemSetting(incoming()) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(settingId) && isAdmin();
+    }
+
+    // 16. Local Login Hashed Credentials (Strictly Admin-Only)
+    match /tbl_UserCredentials/{credId} {
+      allow get: if isSignedIn() && isValidId(credId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() && isValidId(credId) && isValidUserCredential(incoming()) && isAdmin();
+      allow update: if isSignedIn() && isValidId(credId) && isValidUserCredential(incoming()) && isAdmin();
+      allow delete: if isSignedIn() && isValidId(credId) && isAdmin();
+    }
+
+    // Connection test probe path
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+  }
+}
